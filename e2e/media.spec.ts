@@ -444,6 +444,19 @@ test("app_open on the video itself starts its document beside it, which shows th
   expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "notes.txt" })).toContain("notes.txt isn't a video or photo");
 });
 
+test("a photo opened right after a video in the same conversation shows without the video's timeline, and nothing throws", async ({ page }) => {
+  const conversation = await startWithTheAgent(page);
+  copyFileSync(join(host.projectDir, "clip.webm"), join(host.projectDir, "before-photo.webm"));
+  await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "before-photo.webm" });
+  await expect(view(page).locator(".facts")).toHaveText("320×240 · 10 fps · 0:45.00");
+  await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "after-video.media.json" });
+  await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "photo.jpg" } });
+  await expect(view(page).locator(".facts")).toContainText("320×240");
+  await expect(view(page).locator(".filmstrip")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await page.locator(".frame-errors:visible").allTextContents()).toEqual([]);
+});
+
 test("a video written again, as by a new render of it, plays anew in the view once the agent reads it again", async ({ page }) => {
   const conversation = await startWithTheAgent(page);
   const shortClip = (seconds: number) => execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `testsrc2=s=160x120:r=10:d=${seconds}`, join(host.projectDir, "take.webm")]);

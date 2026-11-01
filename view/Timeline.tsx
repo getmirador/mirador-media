@@ -16,8 +16,10 @@ function useWidth() {
   const element = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    const resizes = new ResizeObserver(() => setWidth(element.current!.clientWidth));
-    resizes.observe(element.current!);
+    // React clears the ref before this effect's cleanup runs, and a resize can be reported in between.
+    const tracks = element.current!;
+    const resizes = new ResizeObserver(() => setWidth(tracks.clientWidth));
+    resizes.observe(tracks);
     return () => resizes.disconnect();
   }, []);
   return [element, width] as const;
