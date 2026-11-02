@@ -22,9 +22,31 @@ let host: InstanceType<TestHostModule["TestHost"]>;
 const view = (page: Page) => page.frameLocator(".canvas-panel:visible .canvas-frame.app iframe");
 const canvasPanel = (page: Page) => page.locator(".canvas-panel:visible");
 
-/** A colourful, moving clip: a zoom into the Mandelbrot set with a tone under it. */
+/** A calm harbour at dusk: a sun sinking over the sea, its shimmering reflection and a boat drifting across, with a tone under it. */
 function colourfulClip(path: string) {
-  const sources = ["-f", "lavfi", "-i", "mandelbrot=s=640x360:r=25", "-f", "lavfi", "-i", "sine=f=330:r=48000"];
+  const horizon = 200;
+  const sunX = "(430-5*T)";
+  const sunY = "(115+3.5*T)";
+  const glow = `exp(-hypot(X-${sunX},Y-${sunY})/(70+0.5*T))`;
+  const disc = `if(lt(hypot(X-${sunX},Y-${sunY}),16),1,0)`;
+  const reflection = `exp(-abs(X-${sunX}+6*sin(Y/3+T*1.5))/(22+(Y-${horizon})/3))*(0.55+0.45*sin(Y*1.3-T*2.2+X/40))*exp(-(Y-${horizon})/90)`;
+  const boatX = "(90+15*T)";
+  const bob = `(2*sin(T*1.3))`;
+  const hull = `between(Y-${bob},${horizon + 4},${horizon + 16})*lt(abs(X-${boatX}),38-(Y-${horizon + 4})*1.2)`;
+  const sail = `between(Y-${bob},${horizon - 58},${horizon + 3})*between(X-${boatX},-2,(Y-${horizon - 58})*0.45)`;
+  const boat = `min(1,${hull}+${sail})`;
+  const sky = (top: number, low: number, sun: number) => `(${top}+(${low}-${top})*pow(Y/${horizon},1.6)+${sun}*${glow})`;
+  const sea = (far: number, near: number, sun: number) => `(${far}+(${near}-${far})*(Y-${horizon})/160+${sun}*${reflection})`;
+  const channel = (skyTop: number, skyLow: number, glowGain: number, seaFar: number, seaNear: number, reflectGain: number, boatShade: number) => {
+    const scene = `if(lt(Y,${horizon}),${sky(skyTop, skyLow, glowGain)}+${disc}*60,${sea(seaFar, seaNear, reflectGain)})`;
+    return `min(255,${scene}*(1-${boat})+${boatShade}*${boat})`;
+  };
+  const picture = [
+    "color=c=black:s=640x360:r=25,format=gbrp",
+    `geq=r='${channel(95, 235, 120, 170, 60, 110, 28)}':g='${channel(120, 170, 80, 120, 70, 70, 30)}':b='${channel(170, 150, 20, 140, 100, 20, 38)}'`,
+    "gblur=sigma=1.2",
+  ].join(",");
+  const sources = ["-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", "sine=f=330:r=48000"];
   execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...sources, "-t", "30", "-c:v", "libvpx", "-b:v", "1500k", "-c:a", "libopus", "-b:a", "48k", path]);
 }
 
