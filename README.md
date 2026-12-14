@@ -1,6 +1,6 @@
 # Media for Mirador
 
-A [Mirador](https://github.com/sodre90/mirador) app for editing a video or a photo with the agent. You show the agent
+A [Mirador](https://github.com/getmirador/mirador) app for editing a video or a photo with the agent. You show the agent
 what's wrong instead of describing it in words, and the agent changes it.
 
 - **Watch the video** in a canvas tab. Play it, scrub through it and step one frame at a time.
