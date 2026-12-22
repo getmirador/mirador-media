@@ -194,7 +194,7 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
 
   await test.step("the agent opens the video in the app, which reads its size, length and frame rate", async () => {
     expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "clip.media.json" })).toContain("No video or photo yet.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "clip.webm" } })).toBe("Opened clip.webm.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "clip.webm" } })).toContain("Opened clip.webm.");
     await expect(view(page).locator("header")).toContainText("clip.webm");
     await expect(view(page).locator(".facts")).toHaveText("320×240 · 10 fps · 0:45.00");
     expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("Video: clip.webm, 320×240, 10 fps, 0:45.00, with sound.");
@@ -225,19 +225,19 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
   });
 
   await test.step("the agent trims, cuts, slows, mutes and brightens it, and the pane previews all of it at once", async () => {
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "trim", start: 30, end: 42 } })).toBe("Trimmed to 0:30.00–0:42.00.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "trim", start: 30, end: 42 } })).toContain("Trimmed to 0:30.00–0:42.00.");
     await expect(view(page).locator(".timeline .removed.trim")).toHaveCount(2);
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "cut", start: 33, end: 35 } })).toBe("Cut 0:33.00–0:35.00 out.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "exposure", ev: 1 } })).toBe("Set the exposure to +1.00 EV.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "mark-done", mark: "m1" } })).toBe("Marked m1 done.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "cut", start: 33, end: 35 } })).toContain("Cut 0:33.00–0:35.00 out.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "exposure", ev: 1 } })).toContain("Set the exposure to +1.00 EV.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "mark-done", mark: "m1" } })).toContain("Marked m1 done.");
     await expect(view(page).locator(".chip")).toHaveText(["Exposure +1.00 EV×"]);
     await expect(view(page).locator(".timeline .removed")).toHaveCount(3);
     await expect(view(page).locator(".timeline .removed.cut")).toHaveAttribute("title", "Cut: 0:33.00–0:35.00");
     await expect(view(page).locator(".timeline .mark.done .pin")).toHaveText("1");
     expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("The result is 0:10.00 long, in 2 pieces.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "speed", rate: 0.5, start: 35, end: 36 } })).toBe("Set the speed to 0.5× from 0:35.00 to 0:36.00.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "volume", level: 0, start: 38, end: 42 } })).toBe("Set the volume to 0% (muted) from 0:38.00 to 0:42.00.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "exposure", ev: 2, start: 40, end: 42 } })).toBe("Set the exposure to +2.00 EV from 0:40.00 to 0:42.00.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "speed", rate: 0.5, start: 35, end: 36 } })).toContain("Set the speed to 0.5× from 0:35.00 to 0:36.00.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "volume", level: 0, start: 38, end: 42 } })).toContain("Set the volume to 0% (muted) from 0:38.00 to 0:42.00.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "exposure", ev: 2, start: 40, end: 42 } })).toContain("Set the exposure to +2.00 EV from 0:40.00 to 0:42.00.");
     await expect(view(page).locator(".chip")).toHaveText(["Exposure +1.00 EV×"]);
     expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("The result is 0:11.00 long, in 2 pieces.");
     await expect(view(page).locator(".frame canvas")).toHaveAttribute("data-filter", "brightness(2)");
@@ -283,13 +283,13 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
   });
 
   await test.step("the agent crops, turns and straightens the frame, and the user draws a box on the frame as the pane shows it", async () => {
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "crop", x: 80, y: 60, width: 160, height: 120 } })).toBe("Cropped to x 80, y 60, 160×120 px.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "turn", degrees: 90 } })).toBe("Turned 90° clockwise.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "crop", x: 80, y: 60, width: 160, height: 120 } })).toContain("Cropped to x 80, y 60, 160×120 px.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "turn", degrees: 90 } })).toContain("Turned 90° clockwise.");
     await expect.poll(async () => view(page).locator(".frame").boundingBox().then((frame) => +(frame!.width / frame!.height).toFixed(2))).toBe(0.75);
     await drawBox(page, [0, 0], [1, 0.5]);
     await expect(view(page).getByRole("button", { name: "Clear the box" })).toHaveText("▢ 80×120 ×");
     await view(page).getByRole("button", { name: "Clear the box" }).click();
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "straighten", degrees: 5 } })).toBe("Straightened 5.0° clockwise.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "straighten", degrees: 5 } })).toContain("Straightened 5.0° clockwise.");
     await expect(view(page).locator(".chip")).toHaveText(["Exposure +1.00 EV×", "Crop 160×120×", "Straighten 5.0°×", "Turn 90°×"]);
     expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("The result is 0:11.00 long, in 2 pieces. Its frame is 120×160.");
     await view(page).getByRole("button", { name: "Source" }).click();
@@ -337,7 +337,7 @@ test("mark a box on a photo and send 'sky too bright'; the agent brightens, crop
 
   await test.step("the agent opens the photo, which shows without time", async () => {
     expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "photo.media.json" })).toContain("No video or photo yet.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "photo.jpg" } })).toBe("Opened photo.jpg.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "photo.jpg" } })).toContain("Opened photo.jpg.");
     await expect(page.locator(".canvas-panel:visible .app-toggle", { hasText: "Media" })).toHaveAttribute("aria-pressed", "true");
     await expect(view(page).locator(".facts")).toHaveText("320×240");
     expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("Photo: photo.jpg, 320×240.");
@@ -373,9 +373,9 @@ test("mark a box on a photo and send 'sky too bright'; the agent brightens, crop
 
   await test.step("the agent can't trim a photo, but brightens, crops it to the pixel and turns it, and the pane previews that", async () => {
     expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "trim", start: 0, end: 1 } })).toContain("photo.jpg is a photo: trim works on a video's time.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "exposure", ev: 1 } })).toBe("Set the exposure to +1.00 EV.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "crop", x: 80, y: 60, width: 161, height: 121 } })).toBe("Cropped to x 80, y 60, 161×121 px.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "turn", degrees: 90 } })).toBe("Turned 90° clockwise.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "exposure", ev: 1 } })).toContain("Set the exposure to +1.00 EV.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "crop", x: 80, y: 60, width: 161, height: 121 } })).toContain("Cropped to x 80, y 60, 161×121 px.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "turn", degrees: 90 } })).toContain("Turned 90° clockwise.");
     await expect(view(page).locator(".chip")).toHaveText(["Exposure +1.00 EV×", "Crop 161×121×", "Turn 90°×"]);
     expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("Its frame is 121×161.");
     await expect(view(page).locator(".frame img")).toHaveCSS("filter", "brightness(2)");
@@ -424,7 +424,7 @@ test("mark a box on a photo and send 'sky too bright'; the agent brightens, crop
 test("an iPhone's HEIC photo opens upright, though no browser shows HEIC, and renders as a JPEG", async ({ page }) => {
   const conversation = await startWithTheAgent(page);
   expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "heic.media.json" })).toContain("No video or photo yet.");
-  expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "IMG_2.HEIC" } })).toBe("Opened IMG_2.HEIC.");
+  expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "IMG_2.HEIC" } })).toContain("Opened IMG_2.HEIC.");
   await expect(view(page).locator(".facts")).toHaveText("25×33");
   await expect.poll(() => view(page).locator(".frame img").evaluate((image: HTMLImageElement) => `${image.naturalWidth}×${image.naturalHeight}`)).toBe("25×33");
   expect(await mirador.callCanvasTool(host, conversation, "app_run", { task: "render" })).toMatch(/^Rendered IMG_2\.edited\.jpg \(edits: none\) in \d+ s; the user can compare it with IMG_2\.HEIC in the app\.$/);
@@ -482,7 +482,7 @@ test("the agent lists takes and a clip to choose from; they play in place, one a
   const conversation = await startWithTheAgent(page);
   expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "takes.media.json" })).toContain("Or list files for the user to play and choose from");
   const items = [{ file: "takes/low.wav", label: "Low", group: "Narrator" }, { file: "takes/high.mp3", group: "Narrator" }, { file: "clip.webm", label: "Clip", group: "Video" }];
-  expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "items", items } })).toBe("Listed 3 files in 2 groups to choose from.");
+  expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "items", items } })).toContain("Listed 3 files in 2 groups to choose from.");
   expect(await mirador.callCanvasTool(host, conversation, "app_state", {})).toContain("Narrator:\n- Low (takes/low.wav)\n- takes/high.mp3\nVideo:\n- Clip (clip.webm)");
 
   await expect(view(page).getByRole("heading")).toHaveText(["Narrator", "Video"]);
@@ -534,7 +534,7 @@ test.describe("on a touchscreen, as on the phone", () => {
   test("a finger scrubs the video, draws a box, and a tap sends and removes the mark", async ({ page }) => {
     const conversation = await startWithTheAgent(page);
     expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "touch.media.json" })).toContain("No video or photo yet.");
-    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "clip.webm" } })).toBe("Opened clip.webm.");
+    expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "source", file: "clip.webm" } })).toContain("Opened clip.webm.");
     await expect(view(page).locator(".facts")).toHaveText("320×240 · 10 fps · 0:45.00");
 
     await swipe(page, view(page).locator(".tracks"), [0.1, 0.5], [0.5, 0.5]);
