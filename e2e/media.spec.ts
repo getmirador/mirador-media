@@ -673,6 +673,52 @@ test("the agent lists takes and a clip to choose from; they play in place, one a
   await expect.poll(prompts).toContain("About Low (takes/low.wav): warmer than the others");
 });
 
+test("clicking a listed photo shows it larger, steps between photos with arrows or keys, chooses it there and closes", async ({ page }) => {
+  const largePhoto = (path: string) => execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=960x720", "-frames:v", "1", "-q:v", "2", path]);
+  largePhoto(join(host.projectDir, "photo-a.jpg"));
+  largePhoto(join(host.projectDir, "photo-b.jpg"));
+  const conversation = await startWithTheAgent(page);
+  expect(await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file: "gallery.media.json" })).toContain("No video or photo yet.");
+  const items = [
+    { file: "photo-a.jpg", label: "Option A", group: "First" },
+    { file: "clip.webm", label: "Clip", group: "First" },
+    { file: "photo-b.jpg", label: "Option B", group: "Second" },
+  ];
+  expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "items", items } })).toContain("Listed 3 files in 2 groups to choose from.");
+
+  const thumb = view(page).getByRole("button", { name: "Show Option A larger" });
+  await expect(thumb).toBeVisible();
+  const thumbBox = (await thumb.boundingBox())!;
+  await thumb.click();
+
+  const dialog = view(page).getByRole("dialog", { name: "Option A" });
+  await expect(dialog).toBeVisible();
+  await expect(view(page).locator(".items-body")).toHaveAttribute("inert", "");
+  await expect(dialog.locator(".lightbox-count")).toHaveText("1 / 2");
+  const bigBox = (await dialog.locator("img").boundingBox())!;
+  expect(bigBox.width).toBeGreaterThan(thumbBox.width);
+  expect(bigBox.height).toBeGreaterThan(thumbBox.height);
+
+  await dialog.getByRole("button", { name: "Next photo" }).click();
+  await expect(view(page).getByRole("dialog", { name: "Option B" })).toBeVisible();
+  await expect(view(page).locator(".lightbox-count")).toHaveText("2 / 2");
+  await view(page).getByRole("dialog", { name: "Option B" }).getByRole("button", { name: "Choose Option B for Second" }).click();
+  await expect(view(page).getByRole("dialog", { name: "Option B" }).getByRole("button", { name: "Choose Option B for Second" })).toHaveText("✓ Chosen");
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(view(page).getByRole("dialog", { name: "Option A" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(view(page).getByRole("dialog")).toHaveCount(0);
+  await expect(thumb).toBeFocused();
+  await expect(view(page).locator(".item.chosen .pick strong")).toHaveText(["Option B"]);
+
+  await thumb.click();
+  await expect(view(page).getByRole("dialog", { name: "Option A" })).toBeVisible();
+  const stage = (await view(page).locator(".lightbox-stage").boundingBox())!;
+  await page.mouse.click(stage.x + 8, stage.y + 8);
+  await expect(view(page).getByRole("dialog")).toHaveCount(0);
+});
+
 test.describe("on a touchscreen, as on the phone", () => {
   test.use({ hasTouch: true });
 

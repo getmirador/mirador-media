@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildView } from "../scripts/build-view.ts";
 import { NO_EDITS } from "../shared/document.ts";
-import { choicesMessage } from "../view/ItemsGrid.tsx";
+import { adjacentPhoto, choicesMessage, orderedPhotos } from "../view/ItemsGrid.tsx";
 import { boxBetween, frameOnStage, sourcePoint } from "../view/geometry.ts";
 import { fittedHeight, heightAtShare, MIN_PICTURE_HEIGHT, resizedHeight, storedShare } from "../view/picture-height.ts";
 import { formatTick, rulerTicks } from "../view/scale.ts";
@@ -120,5 +120,27 @@ describe("the picture's height", () => {
   test("takes only a usable share from the storage", () => {
     expect(storedShare("0.45")).toBe(0.45);
     expect([null, "", "0", "-1", "tall", "Infinity"].map(storedShare)).toEqual([null, null, null, null, null, null]);
+  });
+});
+
+describe("lightbox photo stepping", () => {
+  const items = [
+    { file: "a.jpg", label: "First", group: "One", chosen: false },
+    { file: "clip.webm", label: "Clip", group: "One", chosen: false },
+    { file: "b.png", label: "Second", group: "Two", chosen: false },
+    { file: "c.webp", label: "Third", group: "One", chosen: false },
+    { file: "voice.wav", label: "Voice", group: "Two", chosen: false },
+  ];
+
+  test("follows the grid's grouped order, skips audio and video, and wraps around", () => {
+    expect(orderedPhotos(items).map(({ file }) => file)).toEqual(["a.jpg", "c.webp", "b.png"]);
+    expect(adjacentPhoto(items, "a.jpg", 1)?.file).toBe("c.webp");
+    expect(adjacentPhoto(items, "a.jpg", -1)?.file).toBe("b.png");
+    expect(adjacentPhoto(items, "b.png", 1)?.file).toBe("a.jpg");
+    expect(adjacentPhoto(items, "missing.jpg", 1)).toBeNull();
+  });
+
+  test("returns null when there is fewer than two photos", () => {
+    expect(adjacentPhoto([items[0]!, items[1]!], "a.jpg", 1)).toBeNull();
   });
 });

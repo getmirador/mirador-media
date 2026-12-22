@@ -644,6 +644,25 @@ main.items section h2 {
   color: var(--muted);
   font: 11px ui-monospace, Menlo, monospace;
 }
+.item-preview {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.item-preview:hover:not(:disabled) {
+  background: none;
+}
+.item-preview img.item-media {
+  display: block;
+}
+.item-preview:hover img.item-media {
+  filter: brightness(1.06);
+}
 .item-media {
   width: 100%;
   border-radius: 6px;
@@ -662,7 +681,12 @@ audio.item-media {
   margin: 0;
   color: var(--mark);
 }
-main.items > .composer {
+.items-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.items-body > .composer {
   position: sticky;
   bottom: 0;
 }
@@ -672,4 +696,100 @@ main.items > .composer {
 }
 .composer-row .also-send + .primary {
   margin-left: 0;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: rgb(10 11 14 / 0.92);
+  color: #f0f1f4;
+  outline: none;
+}
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lightbox-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.lightbox-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox-group,
+.lightbox-count {
+  color: rgb(240 241 244 / 0.65);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.lightbox-bar button {
+  background: rgb(255 255 255 / 0.14);
+  color: #f0f1f4;
+}
+.lightbox-bar button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.24);
+}
+.lightbox-bar button.choose.on {
+  background: color-mix(in srgb, var(--speed) 35%, rgb(255 255 255 / 0.14));
+  font-weight: 600;
+}
+.lightbox-bar button.close {
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 10px;
+}
+.lightbox-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lightbox-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  user-select: none;
+}
+.lightbox .problem {
+  color: #ff6b85;
+}
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 48px;
+  padding: 0;
+  border-radius: 8px;
+  background: rgb(10 11 14 / 0.65);
+  color: #f0f1f4;
+  font-size: 24px;
+  line-height: 1;
+}
+.lightbox-nav:hover:not(:disabled) {
+  background: rgb(10 11 14 / 0.88);
+}
+.lightbox-nav.prev {
+  left: 4px;
+}
+.lightbox-nav.next {
+  right: 4px;
 }
