@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { showsFrameAt } from "../shared/time.ts";
 import { keepPausedSeeksShowing } from "../view/paused-seeks.ts";
 
 const WAIT_MS = 5;
+const FPS = 10;
 
 /** A video whose play moves its time on a little, as a real one does before it pauses again. */
 class FakeVideo extends EventTarget {
@@ -10,6 +12,7 @@ class FakeVideo extends EventTarget {
   currentTime = 0;
   muted = false;
   framesShown = 0;
+  latestFrame = 0;
   playedMuted: boolean[] = [];
 
   async play() {
@@ -27,14 +30,31 @@ class FakeVideo extends EventTarget {
   seek(seconds: number, { shows }: { shows: boolean }) {
     this.dispatchEvent(new Event("seeking"));
     this.currentTime = seconds;
-    if (shows) this.framesShown += 1;
+    if (shows) this.present(seconds);
     this.dispatchEvent(new Event("seeked"));
+  }
+
+  /** A seek on a busy page, whose frame comes before either event does. */
+  seekLate(seconds: number, presented: number) {
+    this.currentTime = seconds;
+    this.present(presented);
+    this.dispatchEvent(new Event("seeking"));
+    this.dispatchEvent(new Event("seeked"));
+  }
+
+  private present(seconds: number) {
+    this.framesShown += 1;
+    this.latestFrame = Math.floor(seconds * FPS) / FPS;
   }
 }
 
 function watched() {
   const video = new FakeVideo();
-  const stop = keepPausedSeeksShowing(video as unknown as HTMLVideoElement, () => video.framesShown, WAIT_MS);
+  const stop = keepPausedSeeksShowing(
+    video as unknown as HTMLVideoElement,
+    { count: () => video.framesShown, latestIsAt: (seconds) => showsFrameAt(video.latestFrame, seconds, FPS) },
+    WAIT_MS,
+  );
   const playedByUser = async () => {
     await video.play();
     video.pause();
@@ -75,6 +95,36 @@ describe("seeking while paused", () => {
     video.seek(83.2, { shows: false });
     await checked();
     expect(video.playedMuted).toEqual([false]);
+  });
+
+  test("a seek whose frame shows before the browser says it is seeking needs nothing", async () => {
+    const { video, playedByUser } = watched();
+    await playedByUser();
+    video.seekLate(41.56, 41.56);
+    await checked();
+    expect(video.playedMuted).toEqual([false]);
+  });
+
+  test("a seek within the frame already showing leaves the next one its play", async () => {
+    const { video, playedByUser } = watched();
+    await playedByUser();
+    video.latestFrame = 41.5;
+    video.seek(41.56, { shows: false });
+    await checked();
+    expect(video.playedMuted, "the picture is right as it is").toEqual([false]);
+    video.seek(83.2, { shows: false });
+    await checked();
+    expect(video.playedMuted).toEqual([false, true]);
+    expect(video.currentTime).toBe(83.2);
+  });
+
+  test("the frame from before the seek, presented late, doesn't pass for the one asked for", async () => {
+    const { video, playedByUser } = watched();
+    await playedByUser();
+    video.seekLate(41.56, 41.46);
+    await checked();
+    expect(video.playedMuted).toEqual([false, true]);
+    expect(video.currentTime).toBe(41.56);
   });
 
   test("each play and pause of the user's gets its own", async () => {

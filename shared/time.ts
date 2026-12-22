@@ -13,6 +13,15 @@ export function formatTime(seconds: number) {
 /** The frame showing at a time, counted from 0; a time a hair before a frame's start, as a float lands, counts as that frame. */
 export const frameAt = (seconds: number, fps: number) => Math.floor(seconds * fps + 1e-6);
 
+/** Containers such as WebM round a frame's start to the millisecond. */
+const FRAME_START_ROUNDING = 0.001;
+
+/** Whether the frame that starts at `frameStart` is the one showing at a time. */
+export function showsFrameAt(frameStart: number, seconds: number, fps: number) {
+  const intoTheFrame = seconds - frameStart;
+  return intoTheFrame >= -FRAME_START_ROUNDING && intoTheFrame < 1 / fps - FRAME_START_ROUNDING;
+}
+
 /** The middle of a frame, where a seek lands on it whatever the browser rounds. */
 export const frameMiddle = (frame: number, fps: number) => (Math.max(0, frame) + 0.5) / fps;
 

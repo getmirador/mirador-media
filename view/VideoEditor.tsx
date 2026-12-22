@@ -73,7 +73,7 @@ export function VideoEditor({ state }: { state: AppDocumentState<MediaDocument> 
     [pieces],
   );
   const shownUrl = shown && "url" in shown ? shown.url : null;
-  const playhead = usePlayhead(video, shownUrl, playOnlyKeptPieces);
+  const playhead = usePlayhead(video, shownUrl, fps, playOnlyKeptPieces);
   const time = playhead.time;
   const thumbnails = useThumbnails(shownUrl);
 

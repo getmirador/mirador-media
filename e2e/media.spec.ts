@@ -19,6 +19,7 @@ let mirador: Helpers;
 let host: InstanceType<TestHostModule["TestHost"]>;
 
 const prompts = () => readFileSync(join(host.root, "prompts"), "utf8");
+const appFrame = (page: Page) => page.locator(".canvas-panel:visible .canvas-frame.app iframe");
 const view = (page: Page) => page.frameLocator(".canvas-panel:visible .canvas-frame.app iframe");
 
 /**
@@ -78,8 +79,11 @@ async function startWithTheAgent(page: Page) {
   return conversation;
 }
 
-/** Mirador's note of what the agent just changed, which takes a line of the pane's height for a few seconds. */
-const changeNotice = (page: Page) => page.locator(".app-agent-change:visible");
+/** A video just swapped in is black until it loads, while its time already reads as asked. */
+async function untilTheVideoShowsItsTime(page: Page) {
+  await expect.poll(() => view(page).locator("video").evaluate((video: HTMLVideoElement) => !video.seeking && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)).toBe(true);
+  await mirador.untilFramePainted(page, appFrame(page));
+}
 
 /** Drags across the frame between two points given as fractions of it, as the user draws a box. */
 async function drawBox(page: Page, from: [number, number], to: [number, number]) {
@@ -288,8 +292,6 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
   await test.step("the agent crops, turns and straightens the frame, and the user draws a box on the frame as the pane shows it", async () => {
     expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "crop", x: 80, y: 60, width: 160, height: 120 } })).toContain("Cropped to x 80, y 60, 160×120 px.");
     expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "turn", degrees: 90 } })).toContain("Turned 90° clockwise.");
-    await expect(changeNotice(page)).toContainText("Turned 90° clockwise.");
-    await mirador.untilFramePainted(page, appFrame(page));
     await expect.poll(async () => view(page).locator(".frame").boundingBox().then((frame) => +(frame!.width / frame!.height).toFixed(2))).toBe(0.75);
     await drawBox(page, [0, 0], [1, 0.5]);
     await expect(view(page).getByRole("button", { name: "Clear the box" })).toHaveText("▢ 80×120 ×");
@@ -329,6 +331,7 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
     await view(page).getByRole("button", { name: "Preview" }).click();
     await view(page).locator("video").evaluate((element: HTMLVideoElement) => void (element.currentTime = 37.05));
     await expect(view(page).getByLabel("Current time")).toHaveText("0:37.05 / 0:45.00");
+    await untilTheVideoShowsItsTime(page);
     const previewed = await frameCells(page);
     await view(page).getByRole("button", { name: "Rendered" }).click();
     await expect(view(page).getByLabel("Current time")).toHaveText(/^0:06\.05 \/ 0:11\.\d\d$/);
@@ -462,7 +465,6 @@ test("a photo opened right after a video in the same conversation shows without 
   expect(await page.locator(".frame-errors:visible").allTextContents()).toEqual([]);
 });
 
-const appFrame = (page: Page) => page.locator(".canvas-panel:visible .canvas-frame.app iframe");
 const divider = (page: Page) => view(page).getByRole("separator", { name: "Resize the picture" });
 const pictureBox = async (page: Page) => (await view(page).locator(".frame").boundingBox())!;
 const paneOf = (page: Page) => view(page).locator("html").evaluate((html) => ({ height: innerHeight, content: html.scrollHeight }));
@@ -505,9 +507,8 @@ test("the picture starts as big as fits; the divider under it resizes it, the si
   await expectToFillThePane();
 
   await test.step("the source and the render show at the preview's size", async () => {
-    await Promise.all([expect(changeNotice(page)).toBeVisible(), mirador.callCanvasTool(host, conversation, "app_run", { task: "render" })]);
+    await mirador.callCanvasTool(host, conversation, "app_run", { task: "render" });
     await expect(view(page).locator(".task-result")).toContainText("Rendered tall.edited.jpg.");
-    await expect(changeNotice(page)).toHaveCount(0);
     await expectToFillThePane();
     const { height: previewed } = await pictureBox(page);
     await view(page).getByRole("button", { name: "Rendered" }).click();

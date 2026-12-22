@@ -3,14 +3,22 @@ const SEEK_SHOWS_WITHIN_MS = 250;
 /** The parts of a video element that seeking while paused depends on. */
 export type SeekableVideo = Pick<HTMLVideoElement, "paused" | "seeking" | "currentTime" | "muted" | "play" | "pause" | "addEventListener" | "removeEventListener">;
 
+/** What the video's frame callbacks tell of the frames it presented. */
+export interface PresentedFrames {
+  count: () => number;
+  /** Whether the latest one is the frame at this time. */
+  latestIsAt: (seconds: number) => boolean;
+}
+
 /**
  * After the user plays and pauses a video in the desktop app's WebKit, a seek while paused decodes no frame until the
  * video plays again: the time moves and the picture stays. So once after each such pause, a seek that shows no new frame
- * plays the video muted for an instant, and seeks again to where it was asked to go, which then shows. `framesShown`
- * counts the frames the video presented, as its frame callbacks tell; a seek's frame may come before its seeked event,
- * so the count is taken as the seek starts. Returns the function that stops it.
+ * plays the video muted for an instant, and seeks again to where it was asked to go, which then shows. A seek's frame may
+ * come before its seeked event, so frames are counted from the seek's start. On a busy page it comes even before the
+ * seeking event, so a seek whose frame is the latest one needs nothing; that frame may be the one from before the seek
+ * too, so the next seek is still watched. Returns the function that stops it.
  */
-export function keepPausedSeeksShowing(video: SeekableVideo, framesShown: () => number, wait = SEEK_SHOWS_WITHIN_MS) {
+export function keepPausedSeeksShowing(video: SeekableVideo, frames: PresentedFrames, wait = SEEK_SHOWS_WITHIN_MS) {
   let armed = false;
   let replaying = false;
   let check: ReturnType<typeof setTimeout> | undefined;
@@ -38,7 +46,7 @@ export function keepPausedSeeksShowing(video: SeekableVideo, framesShown: () => 
     else armed = true;
   };
   const seekStarted = () => {
-    shownWhenSeekStarted = framesShown();
+    shownWhenSeekStarted = frames.count();
   };
   const sought = () => {
     if (!armed || replaying || !video.paused || video.seeking) return;
@@ -47,8 +55,10 @@ export function keepPausedSeeksShowing(video: SeekableVideo, framesShown: () => 
     clearTimeout(check);
     check = setTimeout(() => {
       if (!armed || replaying || !video.paused || video.seeking || video.currentTime !== target) return;
+      const showedNewFrame = frames.count() !== shownBefore;
+      if (!showedNewFrame && frames.latestIsAt(target)) return;
       armed = false;
-      if (framesShown() === shownBefore) void replay(target);
+      if (!showedNewFrame) void replay(target);
     }, wait);
   };
 

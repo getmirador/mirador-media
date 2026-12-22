@@ -3,7 +3,7 @@ import { describeDocument, describeEdits, ITEMS_OPERATIONS_HELP, OPERATIONS_HELP
 import { newDocument, NO_EDITS, type MediaDocument } from "../shared/document.ts";
 import { markMessage } from "../shared/mark-message.ts";
 import { applyOperation } from "../shared/operations.ts";
-import { formatTime, frameAt, frameMiddle } from "../shared/time.ts";
+import { formatTime, frameAt, frameMiddle, showsFrameAt } from "../shared/time.ts";
 
 const probe = { width: 1920, height: 1080, duration: 83.4, fps: 29.97, audio: true };
 
@@ -171,5 +171,9 @@ describe("time", () => {
   test("counts frames from 0, and seeks to a frame's middle", () => {
     expect([frameAt(0, 30), frameAt(1 / 30, 30), frameAt(0.999, 30), frameAt(2, 25)]).toEqual([0, 1, 29, 50]);
     expect(frameAt(frameMiddle(41, 29.97), 29.97)).toBe(41);
+    const showsAt30 = (frameStart: number) => (seconds: number) => showsFrameAt(frameStart, seconds, 30);
+    expect([1, 1.017, 1.032].map(showsAt30(1)), "from its start to its end").toEqual([true, true, true]);
+    expect([0.99, 1 + 1 / 30, 1.034].map(showsAt30(1)), "the frames next to it are others").toEqual([false, false, false]);
+    expect([41 + 17 / 30, 41.58].map(showsAt30(41.567)), "a start rounded up to the millisecond").toEqual([true, true]);
   });
 });
