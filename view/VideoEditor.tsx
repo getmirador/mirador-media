@@ -9,6 +9,7 @@ import { exposurePreview } from "./frame.ts";
 import { NextFrameIcon, PauseIcon, PlayIcon, PreviousFrameIcon } from "./icons.tsx";
 import { BoxToggle, Composer, EditChips, Header, markNumber, MarkList, TaskResult, useMediaUrl, type Mode } from "./parts.tsx";
 import { usePlayhead } from "./playhead.ts";
+import { PictureSplit } from "./PictureSplit.tsx";
 import { Player, type ShownBox } from "./Player.tsx";
 import { useSoundLevel } from "./sound.ts";
 import { useThumbnails } from "./thumbnails.ts";
@@ -164,28 +165,38 @@ export function VideoEditor({ state }: { state: AppDocumentState<MediaDocument> 
   const problem = shown && "problem" in shown ? shown.problem : null;
 
   return (
-    <main>
-      <Header
-        file={document.source.file}
-        facts={probe ? `${probe.width}×${probe.height} · ${Math.round(probe.fps * 100) / 100} fps · ${formatTime(probe.duration)}` : "reading…"}
-        document={document}
-        task={task}
-        mode={mode}
-        onShow={show}
-      />
-      <TaskResult task={task} document={document} mode={mode} onShowRendered={() => show("rendered")} />
-      {problem && <p className="problem">{problem}</p>}
-      <EditChips mode={mode} document={document} />
-      <Player
-        picture={{ kind: "video", ref: video }}
-        src={shownUrl}
-        filter={filter}
-        frameEdits={previewing ? edits : NO_EDITS}
-        sizing={{ even: true }}
-        boxes={boxes}
-        canDraw={mode !== "rendered" && !!probe}
-        onBox={setBox}
-      />
+    <PictureSplit
+      kind="video"
+      measures={mode === "preview" && !!probe}
+      above={
+        <>
+          <Header
+            file={document.source.file}
+            facts={probe ? `${probe.width}×${probe.height} · ${Math.round(probe.fps * 100) / 100} fps · ${formatTime(probe.duration)}` : "reading…"}
+            document={document}
+            task={task}
+            mode={mode}
+            onShow={show}
+          />
+          <TaskResult task={task} document={document} mode={mode} onShowRendered={() => show("rendered")} />
+          {problem && <p className="problem">{problem}</p>}
+          <EditChips mode={mode} document={document} />
+        </>
+      }
+      picture={(maxHeight) => (
+        <Player
+          picture={{ kind: "video", ref: video }}
+          src={shownUrl}
+          filter={filter}
+          frameEdits={previewing ? edits : NO_EDITS}
+          sizing={{ even: true }}
+          maxHeight={maxHeight}
+          boxes={boxes}
+          canDraw={mode !== "rendered" && !!probe}
+          onBox={setBox}
+        />
+      )}
+    >
       <div className="transport">
         <button type="button" className="icon" aria-label="Previous frame" title="Previous frame (←)" onClick={() => step(-1)}>
           <PreviousFrameIcon />
@@ -213,6 +224,6 @@ export function VideoEditor({ state }: { state: AppDocumentState<MediaDocument> 
       />
       {mode !== "rendered" && probe && <Composer marked={<MomentAndBox time={time} box={box} rangeStart={rangeStart} onRange={setRangeStart} onClearBox={() => setBox(null)} />} send={send} />}
       <MarkList document={document} onSeek={seek} />
-    </main>
+    </PictureSplit>
   );
 }

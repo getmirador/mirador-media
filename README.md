@@ -18,6 +18,8 @@ what's wrong instead of describing it in words, and the agent changes it.
   setting a range changes, and the marks. When its edits are done, the agent renders them into `clip.edited.mp4` next
   to `clip.mp4` (a WebM stays WebM). Each render replaces the previous one, and you compare the rendered file with the
   source in the pane, at the same moment of the video.
+- **Size the picture:** it starts as big as fits with the note and the marks. Drag the line under it to make it smaller
+  or bigger; double-click the line to go back. The workspace keeps the size, one for photos and one for videos.
 - **Marks stay as notes** on the timeline. The agent ticks each one off when it has dealt with it.
 - **Photos too:** a JPEG, PNG or WebP opens the same way. You draw a box on it and send a note; the agent sets its
   exposure, crops, straightens and turns it, and renders `photo.edited.jpg` in the photo's own format. A phone photo

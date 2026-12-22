@@ -14,7 +14,6 @@
   --speed: #4cd685;
   --volume: #b18cff;
   --done: light-dark(#a3a5ad, #5d5f66);
-  --stage-height: 62vh;
 }
 html {
   background: var(--bg);
@@ -178,6 +177,34 @@ header .file {
   max-width: none;
   object-fit: fill;
   transform-origin: 0 0;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  height: 12px;
+  margin: -8px 0;
+  cursor: row-resize;
+  outline: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.divider::before {
+  content: "";
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.divider:hover::before,
+.divider:focus-visible::before,
+.divider.dragging::before {
+  background: var(--accent);
+}
+@media (pointer: coarse) {
+  .divider {
+    height: 24px;
+  }
 }
 .boxes {
   position: absolute;

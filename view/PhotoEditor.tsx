@@ -5,6 +5,7 @@ import { markMessage } from "../shared/mark-message.ts";
 import { applyOperation } from "../shared/operations.ts";
 import { exposurePreview } from "./frame.ts";
 import { BoxToggle, Composer, EditChips, Header, markNumber, MarkList, TaskResult, useMediaUrl, type Mode } from "./parts.tsx";
+import { PictureSplit } from "./PictureSplit.tsx";
 import { Player, type ShownBox } from "./Player.tsx";
 
 /** A photo, with its edits previewed, marked with a box. */
@@ -41,23 +42,33 @@ export function PhotoEditor({ state }: { state: AppDocumentState<MediaDocument> 
   const problem = shown && "problem" in shown ? shown.problem : null;
 
   return (
-    <main>
-      <Header file={document.source.file} facts={probe ? `${probe.width}×${probe.height}` : "reading…"} document={document} task={task} mode={mode} onShow={setMode} />
-      <TaskResult task={task} document={document} mode={mode} onShowRendered={() => setMode("rendered")} />
-      {problem && <p className="problem">{problem}</p>}
-      <EditChips mode={mode} document={document} />
-      <Player
-        picture={{ kind: "photo", ref: image }}
-        src={shown && "url" in shown ? shown.url : null}
-        filter={filter}
-        frameEdits={previewing ? edits : NO_EDITS}
-        sizing={{ even: false }}
-        boxes={boxes}
-        canDraw={mode !== "rendered" && !!probe}
-        onBox={setBox}
-      />
+    <PictureSplit
+      kind="photo"
+      measures={mode === "preview" && !!probe}
+      above={
+        <>
+          <Header file={document.source.file} facts={probe ? `${probe.width}×${probe.height}` : "reading…"} document={document} task={task} mode={mode} onShow={setMode} />
+          <TaskResult task={task} document={document} mode={mode} onShowRendered={() => setMode("rendered")} />
+          {problem && <p className="problem">{problem}</p>}
+          <EditChips mode={mode} document={document} />
+        </>
+      }
+      picture={(maxHeight) => (
+        <Player
+          picture={{ kind: "photo", ref: image }}
+          src={shown && "url" in shown ? shown.url : null}
+          filter={filter}
+          frameEdits={previewing ? edits : NO_EDITS}
+          sizing={{ even: false }}
+          maxHeight={maxHeight}
+          boxes={boxes}
+          canDraw={mode !== "rendered" && !!probe}
+          onBox={setBox}
+        />
+      )}
+    >
       {mode !== "rendered" && probe && <Composer marked={<BoxToggle box={box} onClear={() => setBox(null)} hint="drag on the photo" />} send={send} />}
       <MarkList document={document} />
-    </main>
+    </PictureSplit>
   );
 }

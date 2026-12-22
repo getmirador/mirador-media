@@ -78,6 +78,9 @@ async function startWithTheAgent(page: Page) {
   return conversation;
 }
 
+/** Mirador's note of what the agent just changed, which takes a line of the pane's height for a few seconds. */
+const changeNotice = (page: Page) => page.locator(".app-agent-change:visible");
+
 /** Drags across the frame between two points given as fractions of it, as the user draws a box. */
 async function drawBox(page: Page, from: [number, number], to: [number, number]) {
   const frame = (await view(page).locator(".frame").boundingBox())!;
@@ -285,6 +288,8 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
   await test.step("the agent crops, turns and straightens the frame, and the user draws a box on the frame as the pane shows it", async () => {
     expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "crop", x: 80, y: 60, width: 160, height: 120 } })).toContain("Cropped to x 80, y 60, 160×120 px.");
     expect(await mirador.callCanvasTool(host, conversation, "apply", { op: { op: "turn", degrees: 90 } })).toContain("Turned 90° clockwise.");
+    await expect(changeNotice(page)).toContainText("Turned 90° clockwise.");
+    await mirador.untilFramePainted(page, appFrame(page));
     await expect.poll(async () => view(page).locator(".frame").boundingBox().then((frame) => +(frame!.width / frame!.height).toFixed(2))).toBe(0.75);
     await drawBox(page, [0, 0], [1, 0.5]);
     await expect(view(page).getByRole("button", { name: "Clear the box" })).toHaveText("▢ 80×120 ×");
@@ -455,6 +460,146 @@ test("a photo opened right after a video in the same conversation shows without 
   await expect(view(page).locator(".filmstrip")).toHaveCount(0);
   await page.waitForTimeout(500);
   expect(await page.locator(".frame-errors:visible").allTextContents()).toEqual([]);
+});
+
+const appFrame = (page: Page) => page.locator(".canvas-panel:visible .canvas-frame.app iframe");
+const divider = (page: Page) => view(page).getByRole("separator", { name: "Resize the picture" });
+const pictureBox = async (page: Page) => (await view(page).locator(".frame").boundingBox())!;
+const paneOf = (page: Page) => view(page).locator("html").evaluate((html) => ({ height: innerHeight, content: html.scrollHeight }));
+
+const expectPictureHeight = (page: Page, expected: number) =>
+  expect.poll(async () => Math.abs((await pictureBox(page)).height - expected), { message: `how far the picture is from ${expected} px tall` }).toBeLessThanOrEqual(2);
+
+/** Opens the app on a photo or video and waits until it is drawn in its own shape. */
+async function openPicture(page: Page, conversation: string, file: string, [width, height]: [number, number]) {
+  await mirador.callCanvasTool(host, conversation, "app_open", { app: "media", file });
+  await expect(view(page).locator(".facts")).toContainText(`${width}×${height}`);
+  await expect(view(page).locator(".composer")).toBeVisible();
+  await expect.poll(() => pictureBox(page).then((frame) => +(frame.width / frame.height).toFixed(2))).toBe(+(width / height).toFixed(2));
+  await mirador.untilFramePainted(page, appFrame(page));
+}
+
+/** Drags the divider down, or up for a negative distance, and holds still for a few more moves before letting go. */
+async function dragDivider(page: Page, by: number) {
+  const { x, y, width, height } = (await divider(page).boundingBox())!;
+  const [middle, start] = [x + width / 2, y + height / 2];
+  await page.mouse.move(middle, start);
+  await page.mouse.down();
+  await page.mouse.move(middle, start + by / 2);
+  for (const sideways of [0, 5, 10, 15]) await page.mouse.move(middle + sideways, start + by);
+  await page.mouse.up();
+}
+
+/** A photo taller than wide, which the pane's height holds back. */
+const tallPhoto = (name: string) => execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=800x1000", "-frames:v", "1", "-q:v", "2", join(host.projectDir, name)]);
+
+test("the picture starts as big as fits; the divider under it resizes it, the size is kept, and a double-click resets it", async ({ page }) => {
+  tallPhoto("tall.jpg");
+  const conversation = await startWithTheAgent(page);
+  await openPicture(page, conversation, "tall.jpg", [800, 1000]);
+  const { height: paneHeight } = await paneOf(page);
+  const expectToFillThePane = async () => {
+    await expect.poll(() => paneOf(page)).toEqual({ height: paneHeight, content: paneHeight });
+    expect((await pictureBox(page)).height).toBeGreaterThan(paneHeight * 0.7);
+  };
+  await expectToFillThePane();
+
+  await test.step("the source and the render show at the preview's size", async () => {
+    await Promise.all([expect(changeNotice(page)).toBeVisible(), mirador.callCanvasTool(host, conversation, "app_run", { task: "render" })]);
+    await expect(view(page).locator(".task-result")).toContainText("Rendered tall.edited.jpg.");
+    await expect(changeNotice(page)).toHaveCount(0);
+    await expectToFillThePane();
+    const { height: previewed } = await pictureBox(page);
+    await view(page).getByRole("button", { name: "Rendered" }).click();
+    await expect(view(page).locator(".composer")).toHaveCount(0);
+    await expectPictureHeight(page, previewed);
+    await view(page).getByRole("button", { name: "Source" }).click();
+    await expect(view(page).locator(".composer")).toBeVisible();
+    await expectPictureHeight(page, previewed);
+    await view(page).getByRole("button", { name: "Preview" }).click();
+    await expectPictureHeight(page, previewed);
+  });
+
+  await test.step("dragging the divider and its arrow keys resize the picture, and a box still lands where it is drawn", async () => {
+    const { height: before } = await pictureBox(page);
+    await dragDivider(page, -200);
+    await expectPictureHeight(page, before - 200);
+    await drawBox(page, [0.25, 0.25], [0.75, 0.75]);
+    await expect(view(page).getByRole("button", { name: "Clear the box" })).toHaveText(/^▢ (399|400|401)×(499|500|501) ×$/);
+    await dragDivider(page, 80);
+    await expectPictureHeight(page, before - 120);
+    await divider(page).press("ArrowUp");
+    await expectPictureHeight(page, before - 120 - paneHeight * 0.03);
+    await divider(page).press("ArrowDown");
+    await expectPictureHeight(page, before - 120);
+    await dragDivider(page, -600);
+    await expectPictureHeight(page, 120);
+    await dragDivider(page, 180);
+    await expectPictureHeight(page, 300);
+  });
+
+  await test.step("the size is kept for the next photo and after a reload, and videos have a size of their own", async () => {
+    tallPhoto("tall-too.jpg");
+    await openPicture(page, conversation, "tall-too.jpg", [800, 1000]);
+    await expectPictureHeight(page, 300);
+    await page.reload();
+    await page.locator(".canvas-panel:visible .app-toggle", { hasText: "Media" }).click();
+    await expect(view(page).locator(".facts")).toContainText("800×1000");
+    await expectPictureHeight(page, 300);
+    copyFileSync(join(host.projectDir, "clip.webm"), join(host.projectDir, "sized.webm"));
+    await openPicture(page, conversation, "sized.webm", [320, 240]);
+    const { height: video } = await pictureBox(page);
+    expect(video).toBeGreaterThan(400);
+    await dragDivider(page, -100);
+    await expectPictureHeight(page, video - 100);
+    await openPicture(page, conversation, "tall.jpg", [800, 1000]);
+    await expectPictureHeight(page, 300);
+    await openPicture(page, conversation, "sized.webm", [320, 240]);
+    await expectPictureHeight(page, video - 100);
+    await openPicture(page, conversation, "tall.jpg", [800, 1000]);
+  });
+
+  await test.step("a double-click goes back to as big as fits, though the hand trembles", async () => {
+    const { x, y, width, height } = (await divider(page).boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down({ clickCount: 1 });
+    await page.mouse.move(x + width / 2, y + height / 2 + 3);
+    await page.mouse.up({ clickCount: 1 });
+    await expectPictureHeight(page, 300);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expectToFillThePane();
+  });
+  expect(await page.locator(".frame-errors:visible").allTextContents()).toEqual([]);
+});
+
+test("a picture bigger than the pane shrinks by as much as the divider is dragged, from the end of the scrolled pane", async ({ page }) => {
+  tallPhoto("scrolled.jpg");
+  const conversation = await startWithTheAgent(page);
+  await openPicture(page, conversation, "scrolled.jpg", [800, 1000]);
+  await divider(page).dblclick();
+  await expect.poll(() => paneOf(page).then(({ height, content }) => content - height)).toBe(0);
+  const { height: fitted } = await pictureBox(page);
+  await dragDivider(page, 90);
+  await expectPictureHeight(page, fitted + 90);
+  await view(page).locator("html").evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => view(page).locator("html").evaluate(() => scrollY)).toBeGreaterThan(80);
+  await dragDivider(page, -40);
+  await expectPictureHeight(page, fitted + 50);
+});
+
+test("a video as wide as the pane, dragged bigger, grows once the pane is wider", async ({ page }) => {
+  copyFileSync(join(host.projectDir, "clip.webm"), join(host.projectDir, "wide.webm"));
+  const conversation = await startWithTheAgent(page);
+  await openPicture(page, conversation, "wide.webm", [320, 240]);
+  await divider(page).dblclick();
+  const { width: paneWidth } = (await divider(page).boundingBox())!;
+  await expect.poll(async () => (await pictureBox(page)).width).toBeCloseTo(paneWidth, 0);
+  const { height: asWideAsThePane } = await pictureBox(page);
+  await dragDivider(page, 120);
+  await expectPictureHeight(page, asWideAsThePane);
+  await page.setViewportSize({ width: 2100, height: 1000 });
+  await expect.poll(async () => (await pictureBox(page)).height).toBeGreaterThan(asWideAsThePane + 60);
 });
 
 test("a video written again, as by a new render of it, plays anew in the view once the agent reads it again", async ({ page }) => {

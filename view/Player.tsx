@@ -53,10 +53,10 @@ function usePictureSize(picture: Picture) {
   return size;
 }
 
-/** The stage takes the shape of the frame the edits make, as wide as fits under its height limit, so no bars frame it. */
-function stageShape(picture: Size | null, frameEdits: FrameEdits, sizing: Sizing) {
+/** The stage takes the shape of the frame the edits make, as wide as fits under `maxHeight`, so no bars frame it. */
+function stageShape(picture: Size | null, frameEdits: FrameEdits, sizing: Sizing, maxHeight: number) {
   const { width, height } = picture ? framed(picture, frameEdits, sizing).size : { width: 16, height: 9 };
-  return { aspectRatio: `${width} / ${height}`, maxWidth: `calc(var(--stage-height) * ${width / height})` };
+  return { aspectRatio: `${width} / ${height}`, maxWidth: (maxHeight * width) / height };
 }
 
 /**
@@ -102,6 +102,7 @@ export function Player({
   filter,
   frameEdits,
   sizing,
+  maxHeight,
   boxes,
   canDraw,
   onBox,
@@ -111,14 +112,15 @@ export function Player({
   filter: string;
   frameEdits: FrameEdits;
   sizing: Sizing;
+  maxHeight: number;
   boxes: ShownBox[];
   canDraw: boolean;
   onBox: (box: Box | null) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const picture = usePictureSize(element);
-  const shape = stageShape(picture, frameEdits, sizing);
-  const stageSize = useSize(stage, shape.aspectRatio);
+  const shape = stageShape(picture, frameEdits, sizing, maxHeight);
+  const stageSize = useSize(stage, `${shape.aspectRatio} under ${maxHeight}`);
   const frame = stageSize && picture ? frameOnStage(stageSize, picture, frameEdits, sizing) : null;
   const [corner, setCorner] = useState<{ from: Point; to: Point } | null>(null);
   const overlay = useRef<HTMLDivElement>(null);

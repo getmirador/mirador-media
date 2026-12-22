@@ -6,6 +6,7 @@ import { buildView } from "../scripts/build-view.ts";
 import { NO_EDITS } from "../shared/document.ts";
 import { choicesMessage } from "../view/ItemsGrid.tsx";
 import { boxBetween, frameOnStage, sourcePoint } from "../view/geometry.ts";
+import { fittedHeight, heightAtShare, MIN_PICTURE_HEIGHT, resizedHeight, storedShare } from "../view/picture-height.ts";
 import { formatTick, rulerTicks } from "../view/scale.ts";
 import { thumbnailTimes } from "../view/thumbnails.ts";
 
@@ -87,5 +88,37 @@ describe("choicesMessage", () => {
   test("names the chosen file of each group, and adds the note when there is one", () => {
     expect(choicesMessage(items, "  ")).toBe("My choices:\n- Narrator: B (n/b.wav)\n- C (c.wav)");
     expect(choicesMessage(items, " Faster, please. ")).toBe("My choices:\n- Narrator: B (n/b.wav)\n- C (c.wav)\n\nFaster, please.");
+  });
+});
+
+describe("the picture's height", () => {
+  test("fills what the rest of the pane leaves, and keeps most of a pane too short for both", () => {
+    expect(fittedHeight(1000, 180)).toBe(820);
+    expect(fittedHeight(1000, 180.4)).toBe(819);
+    expect(fittedHeight(500, 300)).toBe(310);
+    expect(fittedHeight(1000, null)).toBe(620);
+  });
+
+  test("follows the pane at the share the user gave it, but never gets too small to see", () => {
+    expect(heightAtShare(1000, 0.4)).toBe(400);
+    expect(heightAtShare(500, 0.4)).toBe(200);
+    expect(heightAtShare(500, 0.1)).toBe(MIN_PICTURE_HEIGHT);
+  });
+
+  test("changes by as much as the user asks, from what is shown, down to the smallest", () => {
+    expect(resizedHeight(500, 500, -80)).toBe(420);
+    expect(resizedHeight(500, 500, 80)).toBe(580);
+    expect(resizedHeight(500, 500, -450)).toBe(MIN_PICTURE_HEIGHT);
+  });
+
+  test("asked for more where the pane's width holds it back, keeps the room it had to grow in a wider pane", () => {
+    expect(resizedHeight(400, 700, 30)).toBe(700);
+    expect(resizedHeight(400, 700, 350)).toBe(750);
+    expect(resizedHeight(400, 700, -30)).toBe(370);
+  });
+
+  test("takes only a usable share from the storage", () => {
+    expect(storedShare("0.45")).toBe(0.45);
+    expect([null, "", "0", "-1", "tall", "Infinity"].map(storedShare)).toEqual([null, null, null, null, null, null]);
   });
 });
