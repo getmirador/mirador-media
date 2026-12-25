@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NO_EDITS } from "../shared/document.ts";
 import { painted, remainingOf, withoutSpan, withSpan } from "../shared/spans.ts";
-import { keptMoment, keptParts, keptPieces, removedParts, resultLength, resultTime, sourceTime } from "../shared/timeline.ts";
+import { keptMoment, keptParts, keptPieces, playbackJump, removedParts, resultLength, resultTime, sourceTime } from "../shared/timeline.ts";
 
 describe("painted", () => {
   const speeds = [
@@ -88,6 +88,27 @@ describe("the timeline of the result", () => {
     expect(keptMoment(pieces, 34, -1)).toBe(33);
     expect(keptMoment(pieces, 10)).toBe(30);
     expect(keptMoment(pieces, 43)).toBe(42);
+  });
+
+  test("plays a piece on, jumps over a cut and ends past the last piece", () => {
+    expect(playbackJump(pieces, 32.99, 32.99)).toBeNull();
+    expect(playbackJump(pieces, 33.02, 33.02)).toEqual({ to: 35, ends: false });
+    expect(playbackJump(pieces, 41.99, 41.99)).toBeNull();
+    expect(playbackJump(pieces, 42.1, 42.1)).toEqual({ to: 42, ends: true });
+  });
+
+  test("jumps and ends as soon as a frame shows that is no longer kept, though the clock isn't there yet", () => {
+    expect(playbackJump(pieces, 40, 39.991)).toBeNull();
+    expect(playbackJump(pieces, 33, 32.991)).toEqual({ to: 35, ends: false });
+    expect(playbackJump(pieces, 42, 41.991)).toEqual({ to: 42, ends: true });
+  });
+
+  test("leaves a video alone that plays for an instant right at the end, to show the frame of a paused seek there", () => {
+    expect(playbackJump(pieces, 42, 42)).toBeNull();
+  });
+
+  test("plays on where the edits keep nothing to jump to", () => {
+    expect(playbackJump([], 10, 10)).toBeNull();
   });
 });
 

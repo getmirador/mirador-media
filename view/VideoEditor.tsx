@@ -4,7 +4,7 @@ import { changesSetting, NO_EDITS, type Box, type MediaDocument } from "../share
 import { markMessage } from "../shared/mark-message.ts";
 import { applyOperation } from "../shared/operations.ts";
 import { formatTime, frameAt, frameMiddle } from "../shared/time.ts";
-import { keptMoment, keptParts, keptPieces, looksAt, removedParts, resultTime, sourceTime } from "../shared/timeline.ts";
+import { keptMoment, keptParts, keptPieces, looksAt, playbackJump, removedParts, resultTime, sourceTime } from "../shared/timeline.ts";
 import { exposurePreview } from "./frame.ts";
 import { NextFrameIcon, PauseIcon, PlayIcon, PreviousFrameIcon } from "./icons.tsx";
 import { BoxToggle, Composer, EditChips, Header, markNumber, MarkList, TaskResult, useMediaUrl, type Mode } from "./parts.tsx";
@@ -65,10 +65,10 @@ export function VideoEditor({ state }: { state: AppDocumentState<MediaDocument> 
     (time: number) => {
       const element = video.current;
       if (!element || !pieces || element.paused) return;
-      const kept = keptMoment(pieces, time);
-      if (kept === time) return;
-      if (kept >= pieces.at(-1)!.end) element.pause();
-      element.currentTime = kept;
+      const jump = playbackJump(pieces, time, element.currentTime);
+      if (!jump) return;
+      if (jump.ends) element.pause();
+      element.currentTime = jump.to;
     },
     [pieces],
   );

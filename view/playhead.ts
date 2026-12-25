@@ -11,19 +11,29 @@ export interface Playhead {
 type FrameCallbackVideo = HTMLVideoElement & { requestVideoFrameCallback?: (callback: VideoFrameRequestCallback) => number; cancelVideoFrameCallback?: (handle: number) => void };
 
 /**
+ * The time of what a video shows. The browser can present a frame some milliseconds before the video's own clock gets to
+ * it, so while it plays, such a frame counts from its start: the first frame of a range gets the range's settings at once.
+ */
+export function shownTime({ currentTime, paused }: Pick<HTMLVideoElement, "currentTime" | "paused">, latestFrameStart: number, fps: number) {
+  const early = latestFrameStart - currentTime;
+  return !paused && early > 0 && early < 1 / fps ? latestFrameStart : currentTime;
+}
+
+/**
  * Where the video is, as each frame shows where the browser can say so, and on its events otherwise. `onFrame` runs with
  * every new time, so playback can be held inside a trim to the frame.
  */
 export function usePlayhead(video: RefObject<HTMLVideoElement | null>, source: string | null, fps: number, onFrame: (time: number) => void): Playhead {
   const [playhead, setPlayhead] = useState<Playhead>({ time: 0, playing: false, duration: 0 });
   const presented = useRef({ count: 0, latestStart: NaN });
+  const timeOf = useEffectEvent((element: HTMLVideoElement) => shownTime(element, presented.current.latestStart, fps));
   useEffect(() => {
     const element = video.current as FrameCallbackVideo | null;
     if (!element) return;
     let handle = 0;
     const read = () => {
-      onFrame(element.currentTime);
-      setPlayhead({ time: element.currentTime, playing: !element.paused, duration: Number.isFinite(element.duration) ? element.duration : 0 });
+      onFrame(timeOf(element));
+      setPlayhead({ time: timeOf(element), playing: !element.paused, duration: Number.isFinite(element.duration) ? element.duration : 0 });
     };
     const eachFrame: VideoFrameRequestCallback = (_now, { mediaTime }) => {
       presented.current = { count: presented.current.count + 1, latestStart: mediaTime };

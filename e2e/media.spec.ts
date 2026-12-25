@@ -110,12 +110,14 @@ async function swipe(page: Page, element: ReturnType<ReturnType<typeof view>["lo
 
 interface Sample {
   time: number;
+  /** The frame on show since the sample before, so the view has had time to draw it. A busy browser shows frames later than the clock says. */
+  frame: number | undefined;
   rate: number;
   level: number | null;
   filter: string;
 }
 
-type RecordingWindow = Window & { shownFrames?: number[]; samples?: Sample[]; soundLevel?: () => number };
+type RecordingWindow = Window & { shownFrames?: number[]; playheads?: number[]; samples?: Sample[]; soundLevel?: () => number };
 
 /** Listens to whatever a page plays through Web Audio, for soundLevel to say how loud it is now. */
 function tapTheSound() {
@@ -144,13 +146,18 @@ const recordPlayback = (page: Page) =>
     .evaluate((element: HTMLVideoElement) => {
       const recording = window as RecordingWindow;
       const [shown, samples]: [number[], Sample[]] = [(recording.shownFrames = []), (recording.samples = [])];
+      const playheads: number[] = (recording.playheads = []);
+      const slider = document.querySelector('[role="slider"][aria-label="Time"]')!;
+      new MutationObserver(() => playheads.push(Number(slider.getAttribute("aria-valuenow")))).observe(slider, { attributeFilter: ["aria-valuenow"] });
       const each = (_now: number, frame: { mediaTime: number }) => {
         shown.push(frame.mediaTime);
         element.requestVideoFrameCallback(each);
       };
       element.requestVideoFrameCallback(each);
+      let frame: number | undefined;
       const sampling = setInterval(() => {
-        samples.push({ time: element.currentTime, rate: element.playbackRate, level: recording.soundLevel?.() ?? null, filter: document.querySelector(".frame canvas")?.getAttribute("data-filter") ?? "none" });
+        samples.push({ time: element.currentTime, frame, rate: element.playbackRate, level: recording.soundLevel?.() ?? null, filter: document.querySelector(".frame canvas")?.getAttribute("data-filter") ?? "none" });
+        frame = shown.at(-1);
       }, 50);
       element.addEventListener("pause", () => clearInterval(sampling), { once: true });
     });
@@ -158,16 +165,20 @@ const recordPlayback = (page: Page) =>
 const playback = (page: Page) =>
   view(page)
     .locator("video")
-    .evaluate(() => ({ shownFrames: (window as RecordingWindow).shownFrames!, samples: (window as RecordingWindow).samples! }));
+    .evaluate(() => ({ shownFrames: (window as RecordingWindow).shownFrames!, playheads: (window as RecordingWindow).playheads!, samples: (window as RecordingWindow).samples! }));
 
 const between = (samples: Sample[], from: number, to: number) => samples.filter(({ time }) => time > from && time < to);
 
 const sizeOf = (path: string) =>
   execFileSync(ffprobe, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", path], { encoding: "utf8" }).trim();
 
-/** The frame as the pane shows it, shrunk to 24×32 cells of their average colour, so that two pictures compare coarsely. */
+/**
+ * The frame as the pane shows it, shrunk to 24×32 cells of their average colour, so that two pictures compare coarsely.
+ * Chrome can lose a click that comes right after a screenshot, before the pane has painted again.
+ */
 async function frameCells(page: Page) {
   const shot = await view(page).locator(".frame").screenshot();
+  await mirador.untilFramePainted(page, appFrame(page));
   return execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vf", "scale=24:32:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { input: shot });
 }
 
@@ -258,8 +269,11 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
     await view(page).getByRole("button", { name: "Play" }).click();
     await expect(view(page).getByLabel("Current time")).toHaveText("0:42.00 / 0:45.00", { timeout: 20_000 });
     await expect(view(page).getByRole("button", { name: "Play" })).toBeVisible();
-    const { shownFrames, samples } = await playback(page);
-    expect(shownFrames.filter((time) => time > 33.15 && time < 34.95)).toEqual([]);
+    const { shownFrames, playheads, samples } = await playback(page);
+    const framesOfTheCut = shownFrames.filter((time) => time > 32.95 && time < 34.95);
+    expect(framesOfTheCut.length, `only the frame that tells playback is in the cut: ${framesOfTheCut}`).toBeLessThanOrEqual(1);
+    expect(playheads.filter((time) => time >= 33 && time < 35)).toEqual([]);
+    expect(playheads.some((time) => time > 36)).toBe(true);
     expect(shownFrames.some((time) => time > 32.5 && time < 33)).toBe(true);
     expect(shownFrames.some((time) => time >= 35 && time < 36)).toBe(true);
     const slowed = between(samples, 35.1, 35.9);
@@ -271,7 +285,9 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
     expect(Math.min(...loud.map(({ level }) => level!))).toBeGreaterThan(0.01);
     expect(Math.max(...muted.map(({ level }) => level!))).toBeLessThan(0.002);
     expect(new Set(between(samples, 36.2, 39.8).map(({ filter }) => filter))).toEqual(new Set(["brightness(2)"]));
-    expect(new Set(between(samples, 40.2, 41.8).map(({ filter }) => filter))).toEqual(new Set(["brightness(4)"]));
+    const brightened = samples.filter(({ frame, time }) => frame !== undefined && frame >= 40 && time < 41.8);
+    expect(brightened.length).toBeGreaterThan(5);
+    expect(new Set(brightened.map(({ filter }) => filter))).toEqual(new Set(["brightness(4)"]));
   });
 
   await test.step("a seek after the play shows its frame where the browser decodes it, without playing again", async () => {
@@ -334,6 +350,7 @@ test("mark 0:39 with a box and send 'too dark here'; the agent trims, cuts, slow
     await untilTheVideoShowsItsTime(page);
     const previewed = await frameCells(page);
     await view(page).getByRole("button", { name: "Rendered" }).click();
+    await expect(view(page).getByRole("button", { name: "Rendered" })).toHaveAttribute("aria-pressed", "true");
     await expect(view(page).getByLabel("Current time")).toHaveText(/^0:06\.05 \/ 0:11\.\d\d$/);
     await expect.poll(async () => likeness(previewed, await frameCells(page)), { timeout: 10_000 }).toBeGreaterThan(0.9);
     expect(difference(previewed, await frameCells(page))).toBeLessThan(15);
@@ -352,6 +369,7 @@ test("mark a box on a photo and send 'sky too bright'; the agent brightens, crop
     await expect(view(page).locator(".frame img")).toBeVisible();
     await expect(view(page).getByLabel("Current time")).toHaveCount(0);
     await expect(view(page).getByRole("button", { name: "Start a range here" })).toHaveCount(0);
+    await mirador.untilFramePainted(page, appFrame(page));
   });
 
   await test.step("the user draws a box on the photo and sends what's wrong there, without a picture", async () => {

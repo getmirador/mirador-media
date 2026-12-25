@@ -76,3 +76,14 @@ export function keptMoment(pieces: Span[], time: number, direction: 1 | -1 = 1) 
   if (direction === -1 && previous) return previous.end;
   return next?.start ?? previous?.end ?? time;
 }
+
+/**
+ * Where playback of the result jumps to from the moment of the source on show, and whether it ends there; null while a
+ * piece plays on. A frame can show before the video's clock gets to it, so the last piece ends with the clock still short
+ * of its end. A clock right on that end is left alone: a paused seek there may be playing for an instant to show its frame.
+ */
+export function playbackJump(pieces: Span[], shown: number, clock: number) {
+  const to = keptMoment(pieces, shown);
+  const ends = to === pieces.at(-1)?.end;
+  return to === clock || (to === shown && !ends) ? null : { to, ends };
+}
